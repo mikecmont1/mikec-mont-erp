@@ -1,0 +1,251 @@
+
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mikec Mont ERP</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body{font-family:Arial;background:#f4f6f8;margin:10px}
+h1{text-align:center}
+.container{max-width:900px;margin:auto}
+.section{background:white;padding:12px;border-radius:8px;margin-top:10px}
+input{padding:8px;margin:4px 0;width:100%;font-size:15px;box-sizing:border-box}
+button{padding:10px;margin-top:6px;font-size:14px;background:#2563eb;color:white;border:none;border-radius:6px;cursor:pointer;width:100%}
+table{width:100%;border-collapse:collapse;margin-top:15px;background:white}
+th,td{padding:8px;border-bottom:1px solid #ddd;font-size:14px;text-align:center}
+th{background:#2563eb;color:white}
+.total{font-size:18px;margin-top:10px;font-weight:bold;text-align:center}
+#reader{width:300px;margin:auto;display:none;margin-top:10px}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Mikec Mont ERP</h1>
+
+<div class="section">
+
+<h3>Dodaj artikel</h3>
+
+<input id="search" placeholder="🔎 Tražilica / Iskanje artikla">
+
+<input id="name" placeholder="Naziv artikla">
+<input id="barcode" placeholder="Barcode">
+<input id="qty" type="number" placeholder="Količina">
+<input id="buy" type="number" placeholder="Nabavna cena">
+<input id="rabat" type="number" placeholder="Rabat %">
+<input id="marza" type="number" placeholder="Marža %">
+<input id="final" type="number" placeholder="Končna cena (auto)" readonly>
+
+<button onclick="startScanner()">📷 Skeniraj barcode</button>
+<div id="reader"></div>
+
+<button onclick="saveItem()">Shrani / Posodobi artikel</button>
+
+</div>
+
+<div class="total">
+Skupna vrednost skladišča: <span id="total">0</span> €
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Artikel</th>
+<th>Količina</th>
+<th>Nabavna</th>
+<th>Končna</th>
+<th>Vrednost</th>
+<th>Uredi</th>
+<th>Izbriši</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+
+</div>
+
+<script>
+
+let editIndex=-1
+
+function loadItems(){
+return JSON.parse(localStorage.getItem("mikecERP")||"[]")
+}
+
+function saveItems(data){
+localStorage.setItem("mikecERP",JSON.stringify(data))
+}
+
+function calc(){
+
+let buyVal=parseFloat(document.getElementById("buy").value||0)
+let rabVal=parseFloat(document.getElementById("rabat").value||0)
+let marVal=parseFloat(document.getElementById("marza").value||0)
+
+let after = buyVal * (1 - rabVal/100)
+let finalPrice = after * (1 + marVal/100)
+
+document.getElementById("final").value = finalPrice.toFixed(2)
+
+}
+
+document.getElementById("buy").addEventListener("input",calc)
+document.getElementById("rabat").addEventListener("input",calc)
+document.getElementById("marza").addEventListener("input",calc)
+
+function saveItem(){
+
+calc()
+
+let name=document.getElementById("name").value.trim()
+let qty=parseFloat(document.getElementById("qty").value||0)
+let buy=parseFloat(document.getElementById("buy").value||0)
+let final=parseFloat(document.getElementById("final").value||0)
+
+if(name===""){
+alert("Vpiši naziv artikla")
+return
+}
+
+let items=loadItems()
+
+if(editIndex==-1){
+items.push({name,qty,buy,final})
+}else{
+items[editIndex]={name,qty,buy,final}
+editIndex=-1
+}
+
+saveItems(items)
+render()
+clearInputs()
+
+}
+
+function editItem(i){
+
+let items=loadItems()
+
+document.getElementById("name").value=items[i].name
+document.getElementById("qty").value=items[i].qty
+document.getElementById("buy").value=items[i].buy
+document.getElementById("final").value=items[i].final
+
+editIndex=i
+
+}
+
+function deleteItem(i){
+
+let items=loadItems()
+items.splice(i,1)
+saveItems(items)
+render()
+
+}
+
+function render(){
+
+let items=loadItems()
+
+let html=""
+let totalValue=0
+
+items.forEach((i,index)=>{
+
+let value=i.qty*i.buy
+totalValue+=value
+
+html+="<tr>"
+html+="<td>"+i.name+"</td>"
+html+="<td>"+i.qty+"</td>"
+html+="<td>"+i.buy.toFixed(2)+"</td>"
+html+="<td>"+i.final.toFixed(2)+"</td>"
+html+="<td>"+value.toFixed(2)+"</td>"
+html+="<td><button onclick='editItem("+index+")'>Uredi</button></td>"
+html+="<td><button onclick='deleteItem("+index+")'>X</button></td>"
+html+="</tr>"
+
+})
+
+document.getElementById("table").innerHTML=html
+document.getElementById("total").innerText=totalValue.toFixed(2)
+
+}
+
+function clearInputs(){
+
+document.getElementById("name").value=""
+document.getElementById("barcode").value=""
+document.getElementById("qty").value=""
+document.getElementById("buy").value=""
+document.getElementById("rabat").value=""
+document.getElementById("marza").value=""
+document.getElementById("final").value=""
+
+document.getElementById("name").focus()
+
+}
+
+function startScanner(){
+
+document.getElementById("reader").style.display="block"
+
+const scanner = new Html5Qrcode("reader")
+
+scanner.start(
+{ facingMode: "environment" },
+{ fps:10, qrbox:250 },
+(code)=>{
+
+document.getElementById("barcode").value=code
+scanner.stop()
+
+})
+
+}
+
+const order=["name","barcode","qty","buy","rabat","marza"]
+
+order.forEach((id,i)=>{
+
+document.getElementById(id).addEventListener("keydown",function(e){
+
+if(e.key==="Enter"){
+e.preventDefault()
+
+if(id==="marza"){
+saveItem()
+}else{
+document.getElementById(order[i+1]).focus()
+}
+
+}
+
+})
+
+})
+
+document.getElementById("search").addEventListener("input",function(){
+
+let s=this.value.toLowerCase()
+let rows=document.getElementById("table").getElementsByTagName("tr")
+
+for(let r of rows){
+r.style.display=r.innerText.toLowerCase().includes(s)?"":"none"
+}
+
+})
+
+render()
+
+</script>
+
+</body>
+</html>
